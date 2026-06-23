@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/room_api.dart';
 import '../data/room_dto.dart';
+import 'room_booking.dart';
 
 class RoomDetailPage extends StatefulWidget {
   final RoomDto room;
@@ -21,9 +22,11 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
   }
 
   void _bookRoom() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Booking request for room ${widget.room.roomNumber}'),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            RoomBooking(imageUrls: _imageUrls, room: widget.room),
       ),
     );
   }

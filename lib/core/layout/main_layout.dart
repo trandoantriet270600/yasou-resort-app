@@ -1,86 +1,23 @@
-// import 'package:flutter/material.dart';
-// import '../../features/home/presentation/home_page.dart';
-// import '../../features/room/presentation/room.dart';
-
-// class MainScreen extends StatefulWidget {
-//   const MainScreen({super.key});
-
-//   @override
-//   State<MainScreen> createState() => _MainScreenState();
-// }
-
-// class _MainScreenState extends State<MainScreen> {
-//   int currentIndex = 0;
-
-//   final List<Widget> pages = [
-//     HomePage(),
-//     RoomPage(),
-//     const Center(child: Text('Service')),
-//     const Center(child: Text('Combo')),
-//     const Center(child: Text('Voucher')),
-//     const Center(child: Text('Profile')),
-//   ];
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       body: pages[currentIndex],
-
-//       bottomNavigationBar: BottomNavigationBar(
-//         currentIndex: currentIndex,
-//         type: BottomNavigationBarType.fixed,
-//         selectedItemColor: Colors.blue,
-//         unselectedItemColor: Colors.grey,
-
-//         onTap: (index) {
-//           setState(() {
-//             currentIndex = index;
-//           });
-//         },
-
-//         items: const [
-//           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-
-//           BottomNavigationBarItem(icon: Icon(Icons.hotel), label: 'Rooms'),
-
-//           BottomNavigationBarItem(
-//             icon: Icon(Icons.room_service),
-//             label: 'Service',
-//           ),
-
-//           BottomNavigationBarItem(
-//             icon: Icon(Icons.card_giftcard),
-//             label: 'Combo',
-//           ),
-
-//           BottomNavigationBarItem(icon: Icon(Icons.discount), label: 'Voucher'),
-
-//           BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Me'),
-//         ],
-//       ),
-//     );
-//   }
-// }
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../router/route_paths.dart';
 
-class MainLayout extends StatefulWidget {
+class MainLayout extends StatelessWidget {
   final Widget child;
 
   const MainLayout({super.key, required this.child});
 
-  @override
-  State<MainLayout> createState() => _MainLayoutState();
-}
+  // Hàm phụ trợ để tìm index dựa trên URL hiện tại của ứng dụng
+  int _calculateSelectedIndex(BuildContext context) {
+    final String location = GoRouterState.of(context).uri.path;
 
-class _MainLayoutState extends State<MainLayout> {
-  int currentIndex = 0;
+    if (location.startsWith(RoutePaths.rooms)) return 1;
+    if (location.startsWith(RoutePaths.service)) return 2;
+    if (location.startsWith(RoutePaths.profile)) return 3;
+    return 0; // Mặc định là trang Home (RoutePaths.home)
+  }
 
-  void onTap(int index) {
-    setState(() => currentIndex = index);
-
+  void _onTap(BuildContext context, int index) {
     switch (index) {
       case 0:
         context.go(RoutePaths.home);
@@ -92,12 +29,6 @@ class _MainLayoutState extends State<MainLayout> {
         context.go(RoutePaths.service);
         break;
       case 3:
-        context.go(RoutePaths.combo);
-        break;
-      case 4:
-        context.go(RoutePaths.voucher);
-        break;
-      case 5:
         context.go(RoutePaths.profile);
         break;
     }
@@ -105,15 +36,16 @@ class _MainLayoutState extends State<MainLayout> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: widget.child,
+    // Lấy index tự động dựa vào URL thực tế của GoRouter
+    final int currentIndex = _calculateSelectedIndex(context);
 
+    return Scaffold(
+      body: child, // Các trang con (như ServicePage) sẽ được render vào đây
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: currentIndex,
-        onTap: onTap,
+        onTap: (index) => _onTap(context, index),
         type: BottomNavigationBarType.fixed,
         selectedItemColor: Colors.blue,
-
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
           BottomNavigationBarItem(icon: Icon(Icons.hotel), label: 'Rooms'),
@@ -121,11 +53,11 @@ class _MainLayoutState extends State<MainLayout> {
             icon: Icon(Icons.room_service),
             label: 'Service',
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.card_giftcard),
-            label: 'Combo',
-          ),
-          BottomNavigationBarItem(icon: Icon(Icons.discount), label: 'Voucher'),
+          // BottomNavigationBarItem(
+          //   icon: Icon(Icons.card_giftcard),
+          //   label: 'Combo',
+          // ),
+          // BottomNavigationBarItem(icon: Icon(Icons.discount), label: 'Voucher'),
           BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Me'),
         ],
       ),

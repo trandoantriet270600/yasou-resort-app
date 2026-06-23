@@ -13,6 +13,7 @@ class RoomPage extends StatefulWidget {
 }
 
 class _RoomPageState extends State<RoomPage> {
+  final Color primaryColor = const Color(0xFF0D584D);
   final RoomApi _api = RoomApi();
 
   int _page = 1;
@@ -55,7 +56,11 @@ class _RoomPageState extends State<RoomPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Rooms')),
+      appBar: AppBar(
+        title: const Text('Rooms'),
+        backgroundColor: primaryColor,
+        foregroundColor: Colors.white,
+      ),
       body: Padding(
         padding: const EdgeInsets.all(12.0),
         child: Column(
@@ -119,6 +124,7 @@ class _RoomPageState extends State<RoomPage> {
                                         r.roomNumber,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.bold,
+                                          color: Color(0xFF0D584D),
                                         ),
                                       ),
                                       const SizedBox(height: 4),
@@ -151,13 +157,23 @@ class _RoomPageState extends State<RoomPage> {
                       ? () => _goTo(_page - 1)
                       : null,
                   icon: const Icon(Icons.chevron_left),
+                  color: primaryColor,
+                  disabledColor: Colors.grey,
                 ),
-                Text('Page $_page of $totalPages'),
+                Text(
+                  'Page $_page of $totalPages',
+                  style: TextStyle(
+                    color: primaryColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 IconButton(
                   onPressed: _page < totalPages && !_loading
                       ? () => _goTo(_page + 1)
                       : null,
                   icon: const Icon(Icons.chevron_right),
+                  color: primaryColor,
+                  disabledColor: Colors.grey,
                 ),
               ],
             ),

@@ -6,8 +6,6 @@ class RoutePaths {
   static const roomDetail = '/rooms/:id';
   static const roomDetailName = 'roomDetail';
   static const service = '/service';
-  static const combo = '/combo';
-  static const voucher = '/voucher';
   static const profile = '/profile';
   static const contract = '/contract';
   static const contractName = 'contract';

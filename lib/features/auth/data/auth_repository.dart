@@ -1,6 +1,7 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/token_storage.dart';
 import 'auth_api.dart';
+import 'package:jwt_decoder/jwt_decoder.dart';
 
 class AuthRepository {
   final AuthApi _api = AuthApi();
@@ -18,9 +19,15 @@ class AuthRepository {
 
   Future<void> initializeToken() async {
     final token = await TokenStorage.getToken();
-    if (token != null) {
-      ApiClient.setToken(token);
+    if (token == null || token.isEmpty) {
+      return;
     }
+    if (JwtDecoder.isExpired(token)) {
+      await TokenStorage.clear();
+      return;
+    }
+
+    ApiClient.setToken(token);
   }
 
   Future<void> logout() async {

@@ -3,34 +3,16 @@ import '../../../core/network/api_config.dart';
 import '../../myself/data/profile_api.dart';
 import 'contract_dto.dart';
 
+
 class ContractApi {
   final ProfileApi _profileApi = ProfileApi();
 
   Future<ContractsPageDto> fetchMyContracts({
     int page = 1,
-    int limit = 50,
-  }) async {
-    final profile = await _profileApi.getProfile();
-    final contractsPage = await fetchContracts(page: page, limit: limit);
-    final profileEmail = profile.email.trim().toLowerCase();
-    final items = contractsPage.items.where((contract) {
-      if (contract.userId == profile.id) {
-        return true;
-      }
-
-      final contractEmail = contract.customerEmail.trim().toLowerCase();
-      return contractEmail.isNotEmpty && contractEmail == profileEmail;
-    }).toList();
-
-    return ContractsPageDto(items: items, total: items.length);
-  }
-
-  Future<ContractsPageDto> fetchContracts({
-    int page = 1,
-    int limit = 50,
+    int limit = 15,
   }) async {
     final response = await ApiClient.dio.get(
-      '/booking',
+      '/booking/me',
       queryParameters: {'page': page, 'limit': limit},
     );
 
@@ -53,6 +35,25 @@ class ContractApi {
     );
 
     final data = response.data['data'];
+    if (data is! List) {
+      return [];
+    }
+
+    return data
+        .whereType<String>()
+        .map(_normalizeReceiptUrl)
+        .where((url) => url.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<String>> fetchInvoiceUrls({required int bookingId}) async {
+    final response = await ApiClient.dio.get(
+      '/invoice',
+      queryParameters: {'bookingId': bookingId},
+    );
+
+    final data = response.data['data'];
+
     if (data is! List) {
       return [];
     }

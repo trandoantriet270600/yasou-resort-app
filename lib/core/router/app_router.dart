@@ -9,6 +9,7 @@ import '../../features/room/presentation/room_detail_page.dart';
 import '../../features/contract/presentation/contract_page.dart';
 import '../../features/myself/presentation/profile_page.dart';
 import '../../features/auth/presentation/login_page.dart';
+import '../../features/services/presentation/service.dart';
 
 import 'route_paths.dart';
 
@@ -61,20 +62,7 @@ final GoRouter appRouter = GoRouter(
 
         GoRoute(
           path: RoutePaths.service,
-          builder: (context, state) =>
-              const Scaffold(body: Center(child: Text("Service"))),
-        ),
-
-        GoRoute(
-          path: RoutePaths.combo,
-          builder: (context, state) =>
-              const Scaffold(body: Center(child: Text("Combo"))),
-        ),
-
-        GoRoute(
-          path: RoutePaths.voucher,
-          builder: (context, state) =>
-              const Scaffold(body: Center(child: Text("Voucher"))),
+          builder: (context, state) => const ServicePage(),
         ),
 
         GoRoute(

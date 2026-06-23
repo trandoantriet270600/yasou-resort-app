@@ -1,3 +1,62 @@
+import 'contract_info_dto.dart';
+import '../../services/data/service_dto.dart';
+
+class BookingServiceDto {
+  final int id;
+  final int bookingId;
+  final int serviceId;
+  final String price;
+  final int quantity;
+  final String status;
+  final String reasonForRejection;
+  final String startDate;
+  final String endDate;
+  final int isBookedViaCombo;
+  final String createdAt;
+  final ServiceDto? service;
+
+  BookingServiceDto({
+    required this.id,
+    required this.bookingId,
+    required this.serviceId,
+    required this.price,
+    required this.quantity,
+    required this.status,
+    required this.reasonForRejection,
+    required this.startDate,
+    required this.endDate,
+    required this.isBookedViaCombo,
+    required this.createdAt,
+    required this.service,
+  });
+
+  factory BookingServiceDto.fromJson(Map<String, dynamic> json) {
+    final serviceJson = json['service'];
+    return BookingServiceDto(
+      id: _asInt(json['id']),
+      bookingId: _asInt(json['bookingId'] ?? json['booking_id']),
+      serviceId: _asInt(json['serviceId'] ?? json['service_id']),
+      price: _firstText(json, ['price', 'servicePrice']),
+      quantity: _asInt(json['quantity']),
+      status: _firstText(json, ['status']),
+      reasonForRejection: _firstText(json, [
+        'reasonForRejection',
+        'reason_for_rejection',
+        'reason',
+      ]),
+      startDate: _firstText(json, ['startDate', 'start_date']),
+      endDate: _firstText(json, ['endDate', 'end_date']),
+      isBookedViaCombo: _asInt(
+        json['isBookedViaCombo'] ?? json['is_booked_via_combo'],
+      ),
+      createdAt: _firstText(json, ['createdAt', 'created_at']),
+      service: serviceJson is Map<String, dynamic>
+          ? ServiceDto.fromJson(serviceJson)
+          : null,
+    );
+  }
+}
+
 class ContractDto {
   final int id;
   final int userId;
@@ -13,6 +72,8 @@ class ContractDto {
   final String createdAt;
   final String totalAmount;
   final int guests;
+  final ContractInfoDto? contract;
+  final List<BookingServiceDto> bookingServices;
 
   ContractDto({
     required this.id,
@@ -29,6 +90,8 @@ class ContractDto {
     required this.createdAt,
     required this.totalAmount,
     required this.guests,
+    required this.contract,
+    required this.bookingServices,
   });
 
   factory ContractDto.fromJson(Map<String, dynamic> json) {
@@ -80,8 +143,24 @@ class ContractDto {
       guests: _asInt(
         json['guests'] ?? json['totalGuest'] ?? json['numberOfGuests'],
       ),
+      contract: json['contract'] != null
+          ? ContractInfoDto.fromJson(json['contract'])
+          : null,
+      bookingServices: _parseBookingServices(json),
     );
   }
+}
+
+List<BookingServiceDto> _parseBookingServices(Map<String, dynamic> json) {
+  final raw =
+      json['bookingServices'] ?? json['booking_services'] ?? json['services'];
+  if (raw is List) {
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(BookingServiceDto.fromJson)
+        .toList();
+  }
+  return [];
 }
 
 class ContractsPageDto {

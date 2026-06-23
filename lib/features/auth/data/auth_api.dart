@@ -11,16 +11,8 @@ class AuthApi {
         '/auth/sign-in',
         data: {'email': email, 'password': password},
       );
-
-      // debug log
-      // ignore: avoid_print
-      print('AuthApi.login -> ${response.statusCode} ${response.data}');
-
       return LoginResponseDto.fromJson(response.data['data']);
     } catch (e) {
-      // log and rethrow
-      // ignore: avoid_print
-      print('AuthApi.login error: $e');
       rethrow;
     }
   }

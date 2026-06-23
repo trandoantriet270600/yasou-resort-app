@@ -1,8 +1,17 @@
-import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:http_parser/http_parser.dart';
+import 'package:signature/signature.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'appendix_dialog_widget.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_config.dart';
 import '../data/contract_api.dart';
 import '../data/contract_dto.dart';
+import '../../room/data/booking_api.dart';
 
 const List<String> _contractStatuses = [
   'pending',
@@ -20,6 +29,12 @@ class ContractPage extends StatefulWidget {
 
 class _ContractPageState extends State<ContractPage> {
   final ContractApi _api = ContractApi();
+  final SignatureController _signatureController = SignatureController(
+    penStrokeWidth: 3,
+    penColor: Colors.black,
+    exportBackgroundColor: Colors.white,
+  );
+  bool _isSigningContract = false;
   late Future<ContractsPageDto> _future;
 
   @override
@@ -34,6 +49,140 @@ class _ContractPageState extends State<ContractPage> {
     });
 
     await _future;
+  }
+
+  Future<void> _showSignDialog(ContractDto contract) async {
+    _signatureController.clear();
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+            left: 16,
+            right: 16,
+            top: 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Ký hợp đồng', style: TextStyle(fontSize: 18)),
+              const SizedBox(height: 12),
+              Container(
+                height: 280,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey),
+                ),
+                child: Signature(
+                  controller: _signatureController,
+                  backgroundColor: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      _signatureController.clear();
+                    },
+                    child: const Text('Xóa'),
+                  ),
+                  const Spacer(),
+                  ElevatedButton(
+                    onPressed: _isSigningContract
+                        ? null
+                        : () => _handleSaveSignature(sheetContext, contract.id),
+                    child: _isSigningContract
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Lưu'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _handleSaveSignature(
+    BuildContext sheetContext,
+    int bookingId,
+  ) async {
+    if (_signatureController.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Vui lòng ký vào hợp đồng')));
+      return;
+    }
+
+    setState(() {
+      _isSigningContract = true;
+    });
+
+    try {
+      final Uint8List? pngBytes = await _signatureController.toPngBytes();
+      if (pngBytes == null) {
+        throw Exception('Không lấy được ảnh chữ ký.');
+      }
+
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(
+          pngBytes,
+          filename: 'signature.png',
+          contentType: MediaType('image', 'png'),
+        ),
+      });
+
+      final uploadResponse = await ApiClient.dio.post(
+        '/upload',
+        data: formData,
+        options: Options(headers: {'Content-Type': 'multipart/form-data'}),
+      );
+
+      final signaturePath =
+          uploadResponse.data['path'].replaceAll('\\', '/') as String?;
+      debugPrint('Uploaded signature path: $signaturePath');
+      if (signaturePath == null || signaturePath.isEmpty) {
+        throw Exception('Upload chữ ký thất bại.');
+      }
+
+      await ApiClient.dio.put(
+        '/booking/$bookingId/sign-contract',
+        data: {'signatureUrl': signaturePath},
+      );
+
+      if (!mounted) return;
+      Navigator.of(sheetContext).pop();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Ký hợp đồng thành công')));
+      await _refresh();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi ký hợp đồng: ${error.toString()}')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSigningContract = false;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _signatureController.dispose();
+    super.dispose();
   }
 
   @override
@@ -187,6 +336,18 @@ class _ContractCard extends StatelessWidget {
 
   const _ContractCard({required this.contract});
 
+  bool get _isContractEnded {
+    try {
+      final endDate = DateTime.parse(contract.checkOutDate);
+      final endDateOnly = DateTime(endDate.year, endDate.month, endDate.day);
+      final todayOnly = DateTime.now();
+      final today = DateTime(todayOnly.year, todayOnly.month, todayOnly.day);
+      return endDateOnly.isBefore(today);
+    } catch (e) {
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = contract.roomNumber.isEmpty
@@ -223,6 +384,31 @@ class _ContractCard extends StatelessWidget {
                 _StatusChip(status: contract.status),
               ],
             ),
+            // Contract Ended Message
+            if (_isContractEnded &&
+                _normalizeStatus(contract.status) == 'confirmed')
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 12),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Colors.amber.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: const Text(
+                    'Contract ended. Hope to see you in the future',
+                    style: TextStyle(
+                      color: Colors.amber,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
             const SizedBox(height: 14),
             _InfoRow(
               icon: Icons.confirmation_number,
@@ -266,13 +452,266 @@ class _ContractCard extends StatelessWidget {
                 value: _date(contract.createdAt),
               ),
             const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerRight,
-              child: _ReceiptButton(bookingId: contract.id),
-            ),
+            _ContractActions(contract: contract),
           ],
         ),
       ),
+    );
+  }
+}
+
+//widget action
+class _ContractActions extends StatelessWidget {
+  final ContractDto contract;
+
+  const _ContractActions({required this.contract});
+
+  @override
+  Widget build(BuildContext context) {
+    final isPending = _normalizeStatus(contract.status) == 'pending';
+
+    final isConfirmed = _normalizeStatus(contract.status) == 'confirmed';
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        // View Contract
+        if ((contract.contract?.contractUrl ?? '').isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: () async {
+              final url =
+                  '${ApiConfig.baseImageUrl}/${contract.contract!.contractUrl}';
+
+              await launchUrl(
+                Uri.parse(url),
+                mode: LaunchMode.externalApplication,
+              );
+            },
+            icon: const Icon(Icons.description),
+            label: const Text('Contract'),
+          ),
+
+        // Sign Contract
+        if (isPending && (contract.contract?.contractUrl ?? '').isNotEmpty)
+          ElevatedButton.icon(
+            onPressed: () {
+              final pageState = context
+                  .findAncestorStateOfType<_ContractPageState>();
+              if (pageState != null) {
+                pageState._showSignDialog(contract);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Cannot open sign dialog')),
+                );
+              }
+            },
+            icon: const Icon(Icons.draw),
+            label: const Text('Sign'),
+          ),
+
+        // Deposit Payment
+        if (isPending && (contract.contract?.contractUrl ?? '').isNotEmpty)
+          ElevatedButton.icon(
+            onPressed: () async {
+              try {
+                final res = await BookingApi().payDeposit(
+                  bookingId: contract.id,
+                );
+                final paymentUrl = res['data']; // giống web response.data.data
+                debugPrint('PAYMENT URL: $paymentUrl');
+                if (paymentUrl != null) {
+                  await launchUrl(
+                    Uri.parse(paymentUrl),
+                    mode: LaunchMode.externalApplication,
+                  );
+                }
+
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Redirecting to payment page...'),
+                  ),
+                );
+              } catch (e) {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text('Payment error: $e')));
+              }
+            },
+            icon: const Icon(Icons.payments),
+            label: const Text('Deposit'),
+          ),
+        // Receipt
+        if (isConfirmed) _ReceiptButton(bookingId: contract.id),
+
+        // Invoice
+        if (isConfirmed) _InvoiceButton(bookingId: contract.id),
+
+        // Appendix
+        if (isConfirmed)
+          ElevatedButton.icon(
+            onPressed: () {
+              showDialog<void>(
+                context: context,
+                builder: (dialogContext) =>
+                    AppendixDialog(bookingServices: contract.bookingServices),
+              );
+            },
+            icon: const Icon(Icons.article),
+            label: const Text('Appendix'),
+          ),
+
+        // Cancel Booking
+        if (isPending)
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () async {
+              final scaffold = ScaffoldMessenger.of(context);
+              final state = context
+                  .findAncestorStateOfType<_ContractPageState>();
+
+              try {
+                await BookingApi().cancelBooking(bookingId: contract.id);
+                scaffold.showSnackBar(
+                  const SnackBar(
+                    content: Text('Booking cancelled successfully'),
+                  ),
+                );
+                await state?._refresh();
+              } catch (e) {
+                scaffold.showSnackBar(
+                  SnackBar(content: Text('Cancel failed: ${e.toString()}')),
+                );
+              }
+            },
+            icon: const Icon(Icons.cancel),
+            label: const Text('Cancel'),
+          ),
+      ],
+    );
+  }
+}
+
+//nút hiển thị contract, invoice, receipt. Khi nhấn sẽ mở url tương ứng trong trình duyệt
+class _ContractButton extends StatefulWidget {
+  final String? url;
+
+  const _ContractButton({required this.url});
+
+  @override
+  State<_ContractButton> createState() => _ContractButtonState();
+}
+
+class _ContractButtonState extends State<_ContractButton> {
+  Future<void> _openContract() async {
+    final url = widget.url;
+
+    if (url == null || url.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No contract URL available')),
+      );
+      return;
+    }
+
+    try {
+      final fullUrl = '${ApiConfig.baseImageUrl}/${url.replaceAll('\\', '/')}';
+      final uri = Uri.parse(fullUrl);
+      debugPrint('Opening contract URL: $uri');
+
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open contract')),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('không tìm thấy đường dẫn hợp đồng')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: _openContract,
+      icon: const Icon(Icons.description),
+      label: const Text('Contract'),
+    );
+  }
+}
+
+class _InvoiceButton extends StatefulWidget {
+  final int bookingId;
+
+  const _InvoiceButton({required this.bookingId});
+
+  @override
+  State<_InvoiceButton> createState() => _InvoiceButtonState();
+}
+
+class _InvoiceButtonState extends State<_InvoiceButton> {
+  final ContractApi _api = ContractApi();
+  bool _loading = false;
+
+  Future<void> _openInvoice() async {
+    setState(() {
+      _loading = true;
+    });
+
+    try {
+      final urls = await _api.fetchInvoiceUrls(bookingId: widget.bookingId);
+
+      if (!mounted) return;
+
+      if (urls.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No invoice found for this booking')),
+        );
+        return;
+      }
+
+      final uri = Uri.parse(urls.first);
+
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+
+      if (!mounted) return;
+
+      if (!opened) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Could not open invoice')));
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: _loading ? null : _openInvoice,
+      icon: _loading
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.receipt),
+      label: const Text('Invoice'),
     );
   }
 }
